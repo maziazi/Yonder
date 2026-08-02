@@ -244,6 +244,9 @@ struct AuditEvent: Identifiable, Hashable, Codable {
     let id: UUID
     let timestamp: Date
     let kind: Kind
+    /// Shown as the row's primary line in History — the card the event is
+    /// about, not the event type (that's `title`, shown secondary).
+    let cardName: String
     let title: String
     let subtitle: String
     let details: [AuditDetail]

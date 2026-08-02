@@ -17,7 +17,8 @@ enum AppTab: Hashable {
 
 enum Route: Hashable {
     case verifying(Listing)          // Frame 4
-    case verificationResult(VerificationReport)  // Frame 5a / 5b
+    // Frame 5a/5b (verification result) is a modal now, not a stack route —
+    // see `AppModel.presentedVerificationResult`.
     case mandate(VerificationReport)  // Frame 6
     case processing(VerificationReport) // Frame 8
     case receipt(TransactionReceipt)  // Frame 9
@@ -44,6 +45,10 @@ final class AppModel {
 
     var path: [Route] = []
     var banner: ListingBannerPayload?
+    /// Verification result (Frame 5a/5b) shown as a modal, not a stack push —
+    /// it's a single self-contained decision point, not a deeper place in
+    /// the app to navigate into.
+    var presentedVerificationResult: VerificationReport?
     var isPresentingAddWatchlist = false
     var prefillFromMarketplace: MarketplaceListing?
     var isPresentingApproval = false
@@ -105,7 +110,6 @@ final class AppModel {
 
     private let agent = ProvenanceAgent()
     private var pollingTask: Task<Void, Never>?
-    private var hasAutoDiscovered = false
 
     // MARK: - Init / persistence
 
@@ -138,28 +142,25 @@ final class AppModel {
 
     /// The poller's heartbeat. Updates `lastCheckedAt` so the Dashboard can
     /// prove the agent is genuinely working, not just showing a static label.
+    ///
+    /// Deliberately does NOT auto-discover a listing for whichever watchlist
+    /// happens to be first — that used to fire once, 9 seconds after launch,
+    /// for whatever was at the top of the list at that exact moment. In
+    /// practice that's almost always a leftover seed watchlist, not whatever
+    /// the user just added from Browse, which read as the wrong card
+    /// "hijacking" History/the tab bar. Discovery now only ever happens from
+    /// an explicit action — user-added watchlists via their normal flow, or
+    /// "Trigger a listing now" in the toolbar menu for the seed ones.
     func startPolling() {
         guard pollingTask == nil else { return }
         pollingTask = Task { [weak self] in
-            var elapsed = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3))
                 guard let self else { return }
-                elapsed += 3
 
                 for index in self.watchlists.indices
                 where self.watchlists[index].status == .monitoring {
                     self.watchlists[index].lastCheckedAt = .now
-                }
-
-                // First automatic discovery — proves the agent acts without
-                // being asked. Deterministic (9 seconds) so the demo is
-                // predictable during a live presentation.
-                if elapsed >= 9, !self.hasAutoDiscovered, self.path.isEmpty {
-                    self.hasAutoDiscovered = true
-                    if let target = self.watchlists.first(where: { $0.status == .monitoring }) {
-                        await self.discoverListing(for: target)
-                    }
                 }
             }
         }
@@ -186,6 +187,7 @@ final class AppModel {
 
         record(
             kind: .listingFound,
+            cardName: listing.cardName,
             title: "Listing found",
             subtitle: "\(listing.cardName) — \(listing.price.usd)",
             details: [
@@ -223,6 +225,7 @@ final class AppModel {
             Haptics.success()
             record(
                 kind: .verificationPassed,
+                cardName: listing.cardName,
                 title: "Verification passed",
                 subtitle: "\(listing.cardName) — 4/4 steps PASSED",
                 details: report.steps.compactMap { step in
@@ -234,6 +237,7 @@ final class AppModel {
             setStatus(.blocked, forWatchlist: listing.watchlistID)
             record(
                 kind: .verificationBlocked,
+                cardName: listing.cardName,
                 title: "Transaction blocked",
                 subtitle: report.failedStep?.title ?? "Verification failed",
                 details: [
@@ -251,7 +255,7 @@ final class AppModel {
         // informs, it doesn't take over the screen.
         if path.last == .verifying(listing) {
             path.removeLast()
-            path.append(.verificationResult(report))
+            presentedVerificationResult = report
         } else {
             banner = nil
             if report.passed {
@@ -264,18 +268,23 @@ final class AppModel {
     func openResult(for watchlist: Watchlist) {
         guard let report = reportsByWatchlist[watchlist.id] else { return }
         Haptics.selection()
-        path.append(.verificationResult(report))
+        presentedVerificationResult = report
     }
 
     // MARK: - Frame 5b: guardrail blocks
 
     func returnToWatchlist() {
+        presentedVerificationResult = nil
         path.removeAll()
     }
 
     // MARK: - Frame 6 -> 7: mandate & approval
 
+    /// Dismisses the result modal and pushes Mandate onto the main stack —
+    /// the push is already queued by the time the sheet's dismiss animation
+    /// finishes, so it appears right behind it with no visible gap.
     func openMandate(for report: VerificationReport) {
+        presentedVerificationResult = nil
         path.append(.mandate(report))
     }
 
@@ -292,6 +301,7 @@ final class AppModel {
         checkoutFailureMessage = nil
         record(
             kind: .mandateApproved,
+            cardName: report.listing.cardName,
             title: "Mandate approved",
             subtitle: "Face ID — \(report.listing.price.usd)",
             details: [
@@ -339,6 +349,7 @@ final class AppModel {
                 )
                 record(
                     kind: .checkoutCompleted,
+                    cardName: report.listing.cardName,
                     title: "Transaction completed",
                     subtitle: "\(receipt.transactionNumber) — \(report.listing.price.usd)",
                     details: [
@@ -356,6 +367,7 @@ final class AppModel {
                 let reason = status.error ?? "Checkout failed."
                 record(
                     kind: .checkoutFailed,
+                    cardName: report.listing.cardName,
                     title: "Checkout failed",
                     subtitle: reason,
                     details: [
@@ -516,7 +528,6 @@ final class AppModel {
         checkoutSteps = CheckoutStep.pipeline
         shippingAddresses = AppModel.seedAddresses
         selectedAddressID = shippingAddresses.first?.id
-        hasAutoDiscovered = false
         Haptics.selection()
         persist()
     }
@@ -531,6 +542,7 @@ final class AppModel {
 
     private func record(
         kind: AuditEvent.Kind,
+        cardName: String,
         title: String,
         subtitle: String,
         details: [AuditDetail]
@@ -540,6 +552,7 @@ final class AppModel {
                 id: UUID(),
                 timestamp: .now,
                 kind: kind,
+                cardName: cardName,
                 title: title,
                 subtitle: subtitle,
                 details: details

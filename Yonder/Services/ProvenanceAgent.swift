@@ -44,9 +44,12 @@ final class ProvenanceAgent {
     /// If the API fails/times out, `art` is nil and `SlabArtwork` falls
     /// back to its placeholder view — not a reason to stop the flow.
     func buildListing(for watchlist: Watchlist) async -> Listing {
+        // Exact set name, not the loose "Base" — "Base" as a substring hint
+        // also matched "Expedition Base Set", feeding the wrong photo into
+        // step 3's vision check and causing a real (if accidental) failure.
         let art = await PokemonTCGService.shared.search(
             cardName: Self.baseName(from: watchlist.cardName),
-            setHint: "Base"
+            setHint: "Base Set"
         )
 
         switch watchlist.scenario {

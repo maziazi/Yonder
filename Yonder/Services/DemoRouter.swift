@@ -38,6 +38,27 @@ extension AppModel {
     func primeDemoFrame(_ frame: String) async {
         let agent = ProvenanceAgent()
 
+        // Screenshot-only: populates a report for every seeded watchlist
+        // (both the passed and blocked scenario) and lands on the bare
+        // Dashboard root — no push, no sheet — so the "currently monitoring"
+        // disclosure and "watchlist history" rows can both be inspected at
+        // once. Not part of the real pitch-rehearsal shortcut set above.
+        if frame == "dashboard" {
+            // Seed data only has 2 watchlists (one per scenario) — add a
+            // third, report-less one here so the "currently monitoring"
+            // disclosure has something to show alongside both history
+            // outcomes, without permanently changing the real seed data.
+            watchlists.append(Watchlist(cardName: "Pikachu Illustrator", minimumGrade: .nine, maximumPrice: 500))
+
+            for watchlist in watchlists where watchlist.cardName != "Pikachu Illustrator" {
+                let listing = await agent.buildListing(for: watchlist)
+                if let art = listing.art { artByWatchlist[watchlist.id] = art }
+                reportsByWatchlist[watchlist.id] = await agent.instantReport(for: listing)
+            }
+            selectedTab = .watch
+            return
+        }
+
         let usesForged = (frame == "blocked")
         guard let watchlist = watchlists.first(where: {
             $0.scenario == (usesForged ? .forgedCertificate : .authentic)
@@ -60,13 +81,13 @@ extension AppModel {
 
         case "pass", "blocked":
             reportsByWatchlist[listing.watchlistID] = report
-            path = [.verificationResult(report)]
+            presentedVerificationResult = report
 
         case "mandate":
-            path = [.verificationResult(report), .mandate(report)]
+            path = [.mandate(report)]
 
         case "approval":
-            path = [.verificationResult(report), .mandate(report)]
+            path = [.mandate(report)]
             // Let the NavigationStack push settle before presenting the
             // fullScreenCover — presenting it in the same tick races the
             // push transition and the system silently cancels the auth
