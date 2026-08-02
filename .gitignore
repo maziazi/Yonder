@@ -45,3 +45,16 @@ iOSInjectionProject/
 
 # macOS
 .DS_Store
+
+# --- Secrets (Prava / OpenAI) ---
+.env
+.env.*
+!.env.example
+*.pem
+secrets/
+
+# --- Node backend ---
+node_modules/
+.next/
+dist/
+npm-debug.log*
