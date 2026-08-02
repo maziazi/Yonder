@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Custom keys like this one don't reliably merge from
+	     INFOPLIST_KEY_BackendBaseURL when GENERATE_INFOPLIST_FILE=YES is
+	     combined with an INFOPLIST_FILE — confirmed by hand (it silently
+	     dropped, app fell back to 127.0.0.1 on-device, unreachable). Setting
+	     it directly here is the one guaranteed-to-work path. Keep this in
+	     sync with the INFOPLIST_KEY_BackendBaseURL build setting if it's
+	     ever changed there — better yet, remove the build setting entirely
+	     to avoid the two drifting apart silently. -->
+	<key>BackendBaseURL</key>
+	<string>https://yonder-production-1732.up.railway.app</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- Allows plain-HTTP requests to LAN/local addresses only (e.g.
+		     192.168.x.x) — needed because a physical device, unlike the
+		     Simulator, does not get an automatic ATS exemption for the
+		     dev backend's http://<mac-lan-ip>:4242. Does NOT relax ATS
+		     for the public internet. -->
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+</dict>
+</plist>

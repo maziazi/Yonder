@@ -29,9 +29,22 @@
 		5CC81B6D301DE920008E4CF4 /* YonderUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = YonderUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A1B2C3D4E5F6301DE9200001 /* Exceptions for "Yonder" folder in "Yonder" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				InfoAdditions.plist,
+			);
+			target = 5CC81B55301DE91E008E4CF4 /* Yonder */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		5CC81B58301DE91E008E4CF4 /* Yonder */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A1B2C3D4E5F6301DE9200001 /* Exceptions for "Yonder" folder in "Yonder" target */,
+			);
 			path = Yonder;
 			sourceTree = "<group>";
 		};
@@ -401,7 +414,8 @@
 				DEVELOPMENT_TEAM = KY4XDK75RG;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_BackendBaseURL = "http://192.168.0.107:4242";
+				INFOPLIST_FILE = Yonder/InfoAdditions.plist;
+				INFOPLIST_KEY_BackendBaseURL = "https://yonder-production-1732.up.railway.app";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Yonder connects to its checkout backend running on your Mac during development.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -436,7 +450,8 @@
 				DEVELOPMENT_TEAM = KY4XDK75RG;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_BackendBaseURL = "http://192.168.0.107:4242";
+				INFOPLIST_FILE = Yonder/InfoAdditions.plist;
+				INFOPLIST_KEY_BackendBaseURL = "https://yonder-production-1732.up.railway.app";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Yonder connects to its checkout backend running on your Mac during development.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
