@@ -167,17 +167,33 @@ final class BackendClient {
         currency: String,
         merchantName: String,
         sellerHandle: String,
-        cardId: String? = nil
+        cardId: String? = nil,
+        address: ShippingAddress? = nil
     ) async throws -> CheckoutSessionResponse {
-        var body = [
+        var body: [String: Any] = [
             "itemName": itemName,
             "amount": amount,
             "currency": currency,
             "merchantName": merchantName,
             "sellerHandle": sellerHandle,
+            "customerId": DeviceIdentity.customerId(),
         ]
         if let cardId {
             body["cardId"] = cardId
+        }
+        if let address {
+            var addressBody: [String: Any] = [
+                "recipientName": address.recipientName,
+                "line1": address.line1,
+                "city": address.city,
+                "state": address.state,
+                "postalCode": address.postalCode,
+                "country": address.country,
+            ]
+            if !address.line2.isEmpty {
+                addressBody["line2"] = address.line2
+            }
+            body["address"] = addressBody
         }
         return try await post(path: "/api/checkout/sessions", body: body)
     }
@@ -185,7 +201,10 @@ final class BackendClient {
     /// Real saved cards from Prava (`GET /v1/listCards`, proxied so the
     /// device never holds the Prava secret key) — backs `PaymentMethodsView`.
     func fetchSavedCards() async throws -> [SavedCardResponse] {
-        let response: ListCardsResponse = try await get(path: "/api/payment-methods")
+        let response: ListCardsResponse = try await get(
+            path: "/api/payment-methods",
+            queryItems: [URLQueryItem(name: "customerId", value: DeviceIdentity.customerId())]
+        )
         return response.cards
     }
 
@@ -248,7 +267,7 @@ final class BackendClient {
 
     private func post<Response: Decodable>(
         path: String,
-        body: [String: String]
+        body: [String: Any]
     ) async throws -> Response {
         var request = URLRequest(url: baseURL.appendingPathComponent(path))
         request.httpMethod = "POST"

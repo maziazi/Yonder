@@ -115,7 +115,8 @@ struct PravaApprovalView: View {
                 currency: "USD",
                 merchantName: listing.merchant,
                 sellerHandle: listing.sellerHandle,
-                cardId: model.selectedPaymentMethodID
+                cardId: model.selectedPaymentMethodID,
+                address: model.selectedAddress
             )
             session = created
             phase = .awaitingApproval
