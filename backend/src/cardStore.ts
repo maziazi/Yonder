@@ -1,4 +1,16 @@
 import type { RawCard } from "./pokemonClient.js";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+// CACHE_DIR points at a mounted persistent volume in production (Railway) —
+// without it, every deploy wipes the sync (confirmed by hand: a deploy
+// nuked 19,729 already-synced cards back to 0, forcing a fresh 20-37 min
+// resync). Falls back to a path next to the source for local dev, where
+// there's no container to wipe.
+const CACHE_DIR = process.env.CACHE_DIR ?? resolve(__dirname, "../data");
+const CACHE_PATH = resolve(CACHE_DIR, "cards-cache.json");
 
 export interface MirroredCard {
   id: string;
@@ -62,10 +74,44 @@ export function toMirroredCard(raw: RawCard): MirroredCard | null {
 let store: MirroredCard[] = [];
 let syncedAt: string | null = null;
 
-/** Swaps in a freshly-synced card list. Called once per sync run. */
-export function replaceStore(cards: MirroredCard[]): void {
+/**
+ * Swaps in a freshly-synced card list and persists it to disk. A full sync
+ * takes 20-37 minutes against pokemontcg.io's free tier (confirmed by hand —
+ * ~18-20k cards, intermittent 500/502s slow it further), and this store was
+ * previously in-memory only: every process restart meant Marketplace and
+ * verification card art sat empty for that whole window. Persisting means a
+ * restart within the same container/volume can reload instantly instead of
+ * re-syncing from zero. Write failures are logged, never thrown — a missing
+ * cache file just means the next boot falls back to a fresh sync, same as
+ * today.
+ */
+export async function replaceStore(cards: MirroredCard[]): Promise<void> {
   store = cards;
   syncedAt = new Date().toISOString();
+  try {
+    await mkdir(dirname(CACHE_PATH), { recursive: true });
+    await writeFile(CACHE_PATH, JSON.stringify({ syncedAt, cards }), "utf8");
+  } catch (err) {
+    console.error("cardStore: failed to persist cache to disk —", err);
+  }
+}
+
+/**
+ * Loads a previously-persisted cache from disk, if one exists. Returns
+ * whether the in-memory store now has data. Called once at boot, before the
+ * first background sync kicks off — see startPokemonSync().
+ */
+export async function loadStoreFromDisk(): Promise<boolean> {
+  try {
+    const raw = await readFile(CACHE_PATH, "utf8");
+    const parsed = JSON.parse(raw) as { syncedAt: string | null; cards: MirroredCard[] };
+    if (!Array.isArray(parsed.cards) || parsed.cards.length === 0) return false;
+    store = parsed.cards;
+    syncedAt = parsed.syncedAt;
+    return true;
+  } catch {
+    return false; // no cache file yet, or it's corrupt — a fresh sync will rebuild it
+  }
 }
 
 export function getSyncedAt(): string | null {
@@ -133,7 +179,18 @@ export function queryCards(params: QueryParams): QueryResult {
   return { items: items.slice(start, start + pageSize), total: items.length, page, pageSize, syncedAt };
 }
 
-/** Best single-card match for the verification flow (mirrors the client's old `search(cardName:setHint:)`). */
+/**
+ * Best single-card match for the verification flow (mirrors the client's
+ * old `search(cardName:setHint:)`).
+ *
+ * `setHint` prefers an EXACT setName match first, falling back to substring
+ * only if nothing exact is found. Substring-only matching was a real bug:
+ * setHint "Base" matched "Base Set" (intended) but also "Expedition Base
+ * Set" (not intended) — confirmed by hand, it fed a genuinely wrong photo
+ * into the vision check, which correctly flagged the mismatch as a step 3
+ * failure. Exact-first fixes that without losing the looser fallback the
+ * Marketplace browse feed still relies on for less specific hints.
+ */
 export function findBestMatch(name: string, setHint?: string): MirroredCard | undefined {
   const needle = name.trim().toLowerCase();
   if (!needle) return undefined;
@@ -142,7 +199,10 @@ export function findBestMatch(name: string, setHint?: string): MirroredCard | un
     (card) => card.name.toLowerCase() === needle || card.name.toLowerCase().includes(needle),
   );
   if (setHint) {
-    const hinted = candidates.find((card) => card.setName.toLowerCase().includes(setHint.toLowerCase()));
+    const hintNeedle = setHint.toLowerCase();
+    const exact = candidates.find((card) => card.setName.toLowerCase() === hintNeedle);
+    if (exact) return exact;
+    const hinted = candidates.find((card) => card.setName.toLowerCase().includes(hintNeedle));
     if (hinted) return hinted;
   }
   return candidates[0];

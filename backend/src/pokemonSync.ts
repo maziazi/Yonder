@@ -1,6 +1,6 @@
 import { config } from "./config.js";
 import { fetchCardPage } from "./pokemonClient.js";
-import { replaceStore, toMirroredCard, type MirroredCard } from "./cardStore.js";
+import { loadStoreFromDisk, replaceStore, toMirroredCard, type MirroredCard } from "./cardStore.js";
 import { logEvent } from "./logger.js";
 
 const PAGE_SIZE = 250;
@@ -53,7 +53,7 @@ export async function runSync(): Promise<void> {
   }
 
   if (collected.length > 0) {
-    replaceStore(collected);
+    await replaceStore(collected);
     await logEvent("pokemonSync.completed", { cards: collected.length, pages: pagesFetched, ms: Date.now() - startedAt });
   } else {
     await logEvent("pokemonSync.failed", { ms: Date.now() - startedAt });
@@ -61,8 +61,16 @@ export async function runSync(): Promise<void> {
   syncing = false;
 }
 
-/** Syncs once at boot, then re-syncs on a fixed interval — one shared mirror for every user, not a per-device fetch. */
-export function startPokemonSync(): void {
+/**
+ * Loads yesterday's (or five-minutes-ago's) synced cards from disk if
+ * present, so Marketplace and card art are populated immediately on boot
+ * instead of sitting empty for the ~20-37 minutes a full sync takes. Either
+ * way, a background sync still runs to refresh the data — the disk load is
+ * a warm start, not a replacement for syncing.
+ */
+export async function startPokemonSync(): Promise<void> {
+  const warmStarted = await loadStoreFromDisk();
+  await logEvent(warmStarted ? "pokemonSync.warmStartFromDisk" : "pokemonSync.noCacheOnDisk", {});
   void runSync();
   setInterval(() => void runSync(), config.pokemonTcg.syncIntervalMs);
 }
