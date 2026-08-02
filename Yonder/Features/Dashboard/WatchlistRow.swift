@@ -145,3 +145,94 @@ struct WatchlistRow: View {
         }
     }
 }
+
+/// Watchlist history row — unlike `WatchlistRow`'s small status-glyph
+/// treatment for still-active items, a history entry already has a verdict
+/// worth seeing at a glance: bigger art, and a pass/blocked chip instead of
+/// a tiny corner badge. The point of a history log is to not have to tap
+/// into every row just to find out what happened.
+struct VerificationHistoryRow: View {
+    let watchlist: Watchlist
+    let report: VerificationReport?
+    var art: PokemonCardArt?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            thumbnail
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(watchlist.cardName)
+                    .font(.body.weight(.semibold))
+                    .lineLimit(2)
+                    .foregroundStyle(.primary)
+
+                if let report {
+                    Text("PSA \(report.listing.grade) · cert #\(report.listing.certificateNumber)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                outcomeChip
+            }
+
+            Spacer(minLength: 0)
+
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.vertical, 6)
+        .frame(minHeight: 56)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var thumbnail: some View {
+        if let art {
+            AsyncImage(url: art.imageURLSmall) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().aspectRatio(contentMode: .fill)
+                default:
+                    Color.black.opacity(0.15)
+                }
+            }
+            .frame(width: 44, height: 60)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(passed ? Brand.sealSolid.opacity(0.5) : Brand.guardrail.opacity(0.5), lineWidth: 1)
+            }
+        } else {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Brand.surface)
+                .frame(width: 44, height: 60)
+                .overlay {
+                    Image(systemName: passed ? "checkmark.seal.fill" : "hand.raised.fill")
+                        .foregroundStyle(passed ? Brand.seal : Brand.guardrail)
+                }
+        }
+    }
+
+    private var passed: Bool { report?.passed ?? (watchlist.status != .blocked) }
+
+    private var outcomeChip: some View {
+        Group {
+            switch watchlist.status {
+            case .awaitingReview:
+                Label("Passed — awaiting your approval", systemImage: "checkmark.seal.fill")
+                    .foregroundStyle(Brand.seal)
+            case .completed:
+                Label("Transaction completed", systemImage: "checkmark.seal.fill")
+                    .foregroundStyle(Brand.seal)
+            case .blocked:
+                Label("Blocked — no payment made", systemImage: "hand.raised.fill")
+                    .foregroundStyle(Brand.guardrail)
+            default:
+                EmptyView()
+            }
+        }
+        .font(.caption2.weight(.medium))
+        .labelStyle(.titleAndIcon)
+    }
+}
