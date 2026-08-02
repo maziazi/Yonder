@@ -45,3 +45,14 @@ iOSInjectionProject/
 
 # macOS
 .DS_Store
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.p8
+
+# Backend (Node/TS)
+backend/node_modules/
+backend/dist/
+backend/logs/
