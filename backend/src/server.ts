@@ -15,6 +15,16 @@ app.use("/merchant", merchantRouter);
 app.use("/api/cards", cardsRouter);
 app.use("/api/payment-methods", paymentMethodsRouter);
 
+interface ShippingAddressBody {
+  recipientName: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+}
+
 interface CreateFlowBody {
   itemName: string;
   /** Decimal string, e.g. "320.00" — the client formats this per-currency. */
@@ -24,6 +34,12 @@ interface CreateFlowBody {
   sellerHandle: string;
   /** Optional — real Prava card_id the user picked in PaymentMethodsView. */
   cardId?: string;
+  /** Optional — the address picked in ShippingAddressesView. Previously
+   *  selected in the UI but never sent anywhere; now threaded through to
+   *  the merchant order (see merchant.ts). */
+  address?: ShippingAddressBody;
+  /** Device's Keychain-stored id (DeviceIdentity.swift) — no login, but each install is its own Prava customer. */
+  customerId?: string;
 }
 
 app.post("/api/checkout/sessions", async (req, res) => {
@@ -44,6 +60,8 @@ app.post("/api/checkout/sessions", async (req, res) => {
       sellerHandle: body.sellerHandle,
       productRef: body.itemName.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 50),
       cardId: body.cardId,
+      address: body.address,
+      customerId: body.customerId,
     });
     res.status(201).json({ id: record.id, iframeUrl: record.iframeUrl, callbackUrl: config.callbackUrl });
   } catch (err) {
@@ -91,5 +109,5 @@ app.post("/api/devices/register", (req, res) => {
 app.listen(config.port, () => {
   console.log(`Yonder backend (real Prava sandbox client) listening on http://127.0.0.1:${config.port}`);
   console.log(`Prava base URL: ${config.prava.baseUrl}`);
-  startPokemonSync();
+  void startPokemonSync();
 });

@@ -14,6 +14,16 @@ import { logEvent } from "./logger.js";
  * single-owner shop — matching the app's existing Listing/MarketplaceListing model.
  */
 
+export interface ShippingAddress {
+  recipientName: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+}
+
 interface Order {
   orderId: string;
   sellerHandle: string;
@@ -22,6 +32,8 @@ interface Order {
   currency: string;
   cardLast4: string;
   createdAt: string;
+  /** Was picked in ShippingAddressesView but never reached the order until now — see FlowRecord. */
+  shippingAddress?: ShippingAddress;
 }
 
 const orders: Order[] = [];
@@ -38,6 +50,7 @@ export interface MerchantCheckoutRequest {
     expiryMonth: string;
     expiryYear: string;
   };
+  shippingAddress?: ShippingAddress;
 }
 
 export interface MerchantCheckoutResult {
@@ -84,6 +97,7 @@ merchantRouter.post("/checkout", async (req, res) => {
     currency: body.currency,
     cardLast4: body.card.number.slice(-4),
     createdAt: new Date().toISOString(),
+    shippingAddress: body.shippingAddress,
   };
   orders.push(order);
 

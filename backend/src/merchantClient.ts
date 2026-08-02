@@ -1,6 +1,7 @@
 import { config } from "./config.js";
 import { logEvent } from "./logger.js";
 import type { PaymentCredential } from "./pravaClient.js";
+import type { ShippingAddress } from "./merchant.js";
 
 export class MerchantCheckoutError extends Error {}
 
@@ -12,7 +13,13 @@ export class MerchantCheckoutError extends Error {}
  */
 export async function executeCheckout(
   credential: PaymentCredential,
-  order: { orderRef: string; sellerHandle: string; itemName: string; currency: string },
+  order: {
+    orderRef: string;
+    sellerHandle: string;
+    itemName: string;
+    currency: string;
+    shippingAddress?: ShippingAddress;
+  },
 ): Promise<{ orderId: string }> {
   const url = `http://127.0.0.1:${config.port}/merchant/checkout`;
   const body = {
@@ -27,6 +34,7 @@ export async function executeCheckout(
       expiryMonth: credential.expiryMonth,
       expiryYear: credential.expiryYear,
     },
+    shippingAddress: order.shippingAddress,
   };
 
   await logEvent("executeCheckout.request", { url, orderRef: order.orderRef });

@@ -3,6 +3,7 @@ import { createSession, pollPaymentResult, reportStatus } from "./pravaClient.js
 import { executeCheckout, MerchantCheckoutError } from "./merchantClient.js";
 import { sendPurchaseNotification } from "./apnsClient.js";
 import { logEvent } from "./logger.js";
+import type { ShippingAddress } from "./merchant.js";
 
 export type FlowStatus =
   | "awaiting_approval"
@@ -29,6 +30,7 @@ export interface FlowRecord {
   currency: string;
   status: FlowStatus;
   steps: FlowSteps;
+  shippingAddress?: ShippingAddress;
   error?: string;
   receipt?: {
     transactionNumber: string;
@@ -49,6 +51,10 @@ export interface StartFlowInput {
   productRef: string;
   /** Real Prava card_id from GET /v1/listCards, chosen by the user before approval. */
   cardId?: string;
+  /** Picked in ShippingAddressesView. Threaded through to the merchant order at checkout time. */
+  address?: ShippingAddress;
+  /** Device's Keychain-stored id (DeviceIdentity.swift) — no login, but each install is its own Prava customer. */
+  customerId?: string;
 }
 
 export async function startFlow(input: StartFlowInput): Promise<FlowRecord> {
@@ -59,6 +65,7 @@ export async function startFlow(input: StartFlowInput): Promise<FlowRecord> {
     merchantName: input.merchantName,
     merchantUrl: input.merchantUrl,
     merchantCountryIso2: input.merchantCountryIso2,
+    customerId: input.customerId,
     productRef: input.productRef,
     cardId: input.cardId,
   });
@@ -74,6 +81,7 @@ export async function startFlow(input: StartFlowInput): Promise<FlowRecord> {
     currency: input.currency,
     status: "awaiting_approval",
     steps: { approvalReceived: false, cardIssued: false, checkoutDone: false, reported: false },
+    shippingAddress: input.address,
   };
   records.set(id, record);
   return record;
@@ -111,6 +119,7 @@ async function runFulfillment(record: FlowRecord): Promise<void> {
       sellerHandle: record.sellerHandle,
       itemName: record.itemName,
       currency: record.currency,
+      shippingAddress: record.shippingAddress,
     });
     record.steps.checkoutDone = true;
     record.status = "reporting";

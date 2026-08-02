@@ -17,6 +17,10 @@ export interface CreateSessionInput {
    *  card entry to Prava's hosted page. Omitted entirely (not sent as null)
    *  when the user hasn't picked one, so Prava falls back to its own default. */
   cardId?: string;
+  /** Device's Keychain-stored id (DeviceIdentity.swift) — no login, but each
+   *  install is its own Prava customer. Falls back to config.demoUser.id if
+   *  the caller doesn't send one. */
+  customerId?: string;
 }
 
 export interface SavedCard {
@@ -95,10 +99,12 @@ async function pravaFetch(path: string, init: RequestInit, step: string): Promis
 
 export async function createSession(input: CreateSessionInput): Promise<CreateSessionResult> {
   const totalAmount = input.amount;
+  const userId = input.customerId ?? config.demoUser.id;
+  const userEmail = input.customerId ? `${input.customerId}@device.yonder.app` : config.demoUser.email;
 
   const body: Record<string, unknown> = {
-    user_id: config.demoUser.id,
-    user_email: config.demoUser.email,
+    user_id: userId,
+    user_email: userEmail,
     total_amount: totalAmount,
     currency: input.currency,
     integration_type: "full_checkout",
@@ -151,11 +157,7 @@ export async function createSession(input: CreateSessionInput): Promise<CreateSe
  * Real Prava data, never a real full card number or CVV.
  */
 export async function listCards(customerId: string): Promise<SavedCard[]> {
-  const json = (await pravaFetch(
-    `/v1/listCards?customer_id=${encodeURIComponent(customerId)}`,
-    { method: "GET" },
-    "listCards",
-  )) as {
+  let json: {
     cards: Array<{
       card_id: string;
       card_last4: string;
@@ -167,6 +169,23 @@ export async function listCards(customerId: string): Promise<SavedCard[]> {
       created_at: string;
     }>;
   };
+  try {
+    json = (await pravaFetch(
+      `/v1/listCards?customer_id=${encodeURIComponent(customerId)}`,
+      { method: "GET" },
+      "listCards",
+    )) as typeof json;
+  } catch (err) {
+    // A brand-new device's Keychain id has never been sent to Prava before —
+    // there's no customer record for it yet. That's not a real failure, it's
+    // the expected first-run state (equivalent to "no saved cards"). Every
+    // other error still propagates as a real failure.
+    if (err instanceof PravaApiError && err.httpStatus === 404) {
+      const code = (err.body as { error?: { code?: string } } | null)?.error?.code;
+      if (code === "CUSTOMER_NOT_FOUND") return [];
+    }
+    throw err;
+  }
 
   return json.cards.map((card) => ({
     cardId: card.card_id,
