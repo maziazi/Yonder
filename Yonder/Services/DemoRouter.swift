@@ -50,10 +50,13 @@ extension AppModel {
             // outcomes, without permanently changing the real seed data.
             watchlists.append(Watchlist(cardName: "Pikachu Illustrator", minimumGrade: .nine, maximumPrice: 500))
 
-            for watchlist in watchlists where watchlist.cardName != "Pikachu Illustrator" {
+            for index in watchlists.indices where watchlists[index].cardName != "Pikachu Illustrator" {
+                let watchlist = watchlists[index]
                 let listing = await agent.buildListing(for: watchlist)
                 if let art = listing.art { artByWatchlist[watchlist.id] = art }
-                reportsByWatchlist[watchlist.id] = await agent.instantReport(for: listing)
+                let report = await agent.instantReport(for: listing)
+                reportsByWatchlist[watchlist.id] = report
+                watchlists[index].status = report.passed ? .awaitingReview : .blocked
             }
             selectedTab = .watch
             return
