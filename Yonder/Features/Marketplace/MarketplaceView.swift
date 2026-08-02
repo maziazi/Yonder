@@ -76,8 +76,6 @@ struct MarketplaceView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                CatalogStatusCard(health: model.backendHealth)
-
                 stateContent
             }
             .background(EnergeticBackground())
@@ -219,7 +217,7 @@ struct MarketplaceView: View {
         ContentUnavailableView {
             Label(isSearching ? "Search failed" : "Couldn't load the catalog", systemImage: "wifi.slash")
         } description: {
-            Text("Check your internet connection, then try again.")
+            Text(failureDescription)
         } actions: {
             Button("Try Again") {
                 Task {
@@ -234,6 +232,20 @@ struct MarketplaceView: View {
             .tint(Brand.seal)
         }
         .frame(minHeight: 360)
+    }
+
+    /// Distinguishes "the catalog just hasn't finished its first sync yet"
+    /// (~20-37 min cold — see pokemonSync.ts) from an actual network problem,
+    /// reusing the same `AppModel.backendHealth` signal `CatalogStatusCard`
+    /// already shows above the grid. Blaming the user's Wi-Fi for a sync
+    /// still in progress was actively misleading — this was reproduced by
+    /// hand against a freshly-restarted backend.
+    private var failureDescription: String {
+        guard !isSearching else { return "Check your internet connection, then try again." }
+        if case .syncing = model.backendHealth {
+            return "The card catalog is still syncing on the backend (first sync takes a while) — try again in a bit."
+        }
+        return "Check your internet connection, then try again."
     }
 
     private var emptyState: some View {
@@ -269,7 +281,10 @@ struct MarketplaceView: View {
         guard hasMorePages, !isLoadingMore else { return }
         isLoadingMore = true
 
-        let page = await PokemonTCGService.shared.browsePage(page: currentPage, sort: sortOrder.backendValue)
+        // Small page size (~12) so the first paint is fast — the grid fills
+        // above the fold almost immediately, and scrolling near the bottom
+        // (loadMoreIfNeeded) quietly fetches the next dozen in the background.
+        let page = await PokemonTCGService.shared.browsePage(page: currentPage, sort: sortOrder.backendValue, pageSize: 12)
         listings.append(contentsOf: page.items)
         hasMorePages = page.hasMore
         currentPage += 1
@@ -312,70 +327,6 @@ struct MarketplaceView: View {
 }
 
 // MARK: - Catalog status card
-
-/// Sits above the search field, scrolls away with the rest of the content.
-/// Answers the same first question `AgentStatusCard` answers on the
-/// Dashboard — "is this real?" — by showing the actual synced card count
-/// and how fresh it is, reusing `AppModel.backendHealth` rather than a new
-/// network call.
-private struct CatalogStatusCard: View {
-    let health: AppModel.BackendHealth
-
-    var body: some View {
-        HStack(spacing: 14) {
-            PulsingDot(isActive: isLive)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.headline)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 0)
-
-            SealMark(size: 34, isAuthenticated: isLive)
-        }
-        .padding(16)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: Brand.cardRadius, style: .continuous))
-        .padding(.horizontal, Brand.gutter)
-        .padding(.top, 8)
-    }
-
-    private var isLive: Bool {
-        if case .ready = health { return true }
-        return false
-    }
-
-    private var title: String {
-        switch health {
-        case .checking:    "Checking catalog…"
-        case .ready:        "Catalog synced"
-        case .syncing:      "Catalog syncing…"
-        case .unreachable:  "Catalog unavailable"
-        }
-    }
-
-    private var subtitle: String {
-        switch health {
-        case .checking:
-            return "Connecting to the card database…"
-        case .ready(let count, let syncedAt):
-            guard let syncedAt else { return "\(count.formatted()) cards" }
-            return "\(count.formatted()) cards · synced \(Self.relativeLabel(for: syncedAt))"
-        case .syncing(let count):
-            return "\(count.formatted()) cards indexed so far — more on the way"
-        case .unreachable:
-            return "Check your connection, then pull to refresh"
-        }
-    }
-
-    private static func relativeLabel(for isoString: String) -> String {
-        guard let date = ISO8601DateFormatter().date(from: isoString) else { return "recently" }
-        return date.elapsedLabel(since: .now)
-    }
-}
 
 #Preview {
     MarketplaceView()

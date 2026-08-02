@@ -56,7 +56,7 @@ struct MarketplaceDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
             PrimaryActionBar(
-                title: watchStatus == nil ? "Add to Watchlist" : "Already Monitoring",
+                title: watchStatus == nil ? "Start" : "Already Monitoring",
                 systemImage: watchStatus == nil ? "plus.circle" : "checkmark",
                 caption: watchStatus == nil
                     ? "The agent will watch the merchant and verify authenticity before you pay."
@@ -71,65 +71,20 @@ struct MarketplaceDetailView: View {
     }
 
     private var cardWindow: some View {
-        FlippableCardWindow(imageURL: listing.imageURLLarge, cardName: listing.cardName, rarity: listing.rarity)
+        CardWindow(imageURL: listing.imageURLLarge)
     }
 }
 
-// MARK: - Flip
+// MARK: - Card photo
 
-/// Tap or drag to flip. The Pokémon TCG API only ever gives us a front
-/// photo — there's no real "back" image to show, and recreating the actual
-/// Pokémon card-back artwork would just be copying someone else's IP. The
-/// back is our own design instead: the app's seal motif, so flipping a
-/// card reveals a small piece of brand rather than a fake photo.
-private struct FlippableCardWindow: View {
+/// Front-only — no flip. A real official card-back image would be
+/// copyrighted Nintendo/Pokémon Company artwork we don't have rights to
+/// (confirmed no free source provides it either), so rather than fake it
+/// with a brand placeholder, this just shows the one real photo we have.
+private struct CardWindow: View {
     let imageURL: URL?
-    let cardName: String
-    let rarity: String
-
-    @State private var isFlipped = false
-    @State private var dragRotation: Double = 0
 
     var body: some View {
-        ZStack {
-            front.opacity(isFlipped ? 0 : 1)
-            back
-                .opacity(isFlipped ? 1 : 0)
-                .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
-        }
-        .frame(maxWidth: 220)
-        .aspectRatio(2.5 / 3.5, contentMode: .fit)
-        .rotation3DEffect(
-            .degrees((isFlipped ? 180 : 0) + dragRotation),
-            axis: (x: 0, y: 1, z: 0),
-            perspective: 0.4
-        )
-        .gesture(
-            DragGesture(minimumDistance: 8)
-                .onChanged { value in
-                    dragRotation = Double(value.translation.width / 2.4).clamped(to: -70...70)
-                }
-                .onEnded { value in
-                    withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) {
-                        dragRotation = 0
-                        if abs(value.translation.width) > 60 {
-                            isFlipped.toggle()
-                        }
-                    }
-                }
-        )
-        .onTapGesture {
-            Haptics.selection()
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) {
-                isFlipped.toggle()
-            }
-        }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(isFlipped ? "Card back" : cardName)
-        .accessibilityHint(isFlipped ? "Double tap to show the photo" : "Double tap to flip the card")
-    }
-
-    private var front: some View {
         AsyncImage(url: imageURL, transaction: Transaction(animation: .smooth(duration: 0.4))) { phase in
             switch phase {
             case .success(let image):
@@ -148,47 +103,12 @@ private struct FlippableCardWindow: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: 220)
+        .aspectRatio(2.5 / 3.5, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: Brand.slabRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Brand.slabRadius, style: .continuous)
                 .strokeBorder(.white.opacity(0.14), lineWidth: 1)
         }
-    }
-
-    private var back: some View {
-        ZStack {
-            Color(red: 0.10, green: 0.095, blue: 0.09)
-
-            RoundedRectangle(cornerRadius: Brand.slabRadius - 6, style: .continuous)
-                .strokeBorder(Brand.sealSolid.opacity(0.5), lineWidth: 2)
-                .padding(10)
-
-            VStack(spacing: 10) {
-                SealMark(size: 64)
-                VStack(spacing: 2) {
-                    Text(cardName)
-                        .font(.caption.weight(.semibold))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                    Text(rarity)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 16)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: Brand.slabRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Brand.slabRadius, style: .continuous)
-                .strokeBorder(.white.opacity(0.14), lineWidth: 1)
-        }
-    }
-}
-
-private extension Comparable {
-    func clamped(to range: ClosedRange<Self>) -> Self {
-        min(max(self, range.lowerBound), range.upperBound)
     }
 }

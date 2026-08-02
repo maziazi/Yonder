@@ -21,6 +21,12 @@ actor PokemonTCGService {
     struct MarketplacePage {
         let items: [MarketplaceListing]
         let hasMore: Bool
+        /// `nil` means either the backend is unreachable, or the catalog
+        /// mirror hasn't finished its first sync yet (~20-37 min cold —
+        /// see pokemonSync.ts). Distinguishing those two from "genuinely
+        /// no results" is what lets the UI stop blaming the user's Wi-Fi
+        /// for a sync that's still in progress.
+        let syncedAt: String?
     }
 
     // MARK: - Used by ProvenanceAgent (single card, for verification)
@@ -82,11 +88,11 @@ actor PokemonTCGService {
     /// a curated name list, so scrolling to the end surfaces every card.
     func browsePage(page: Int, sort: String, pageSize: Int = 30) async -> MarketplacePage {
         guard let response = try? await BackendClient.shared.queryCards(sort: sort, page: page, pageSize: pageSize)
-        else { return MarketplacePage(items: [], hasMore: false) }
+        else { return MarketplacePage(items: [], hasMore: false, syncedAt: nil) }
 
         let items = response.items.compactMap(Self.listing)
         let loadedSoFar = (response.page - 1) * response.pageSize + response.items.count
-        return MarketplacePage(items: items, hasMore: loadedSoFar < response.total)
+        return MarketplacePage(items: items, hasMore: loadedSoFar < response.total, syncedAt: response.syncedAt)
     }
 
     /// Live search across the whole mirrored card database — this is what
