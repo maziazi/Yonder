@@ -12,6 +12,7 @@ import SwiftUI
 struct VerificationPassView: View {
     let report: VerificationReport
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
 
     private var listing: Listing { report.listing }
 
@@ -64,7 +65,6 @@ struct VerificationPassView: View {
                 LabeledContent("Price", value: listing.price.usd)
                 LabeledContent("Merchant", value: listing.merchant)
                 LabeledContent("Seller", value: listing.sellerHandle)
-                LabeledContent("Certificate", value: "#\(listing.certificateNumber)")
             }
             .listRowBackground(Brand.surface)
         }
@@ -72,6 +72,11 @@ struct VerificationPassView: View {
         .energeticSurface()
         .navigationTitle("Verification Result")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close") { dismiss() }
+            }
+        }
         .safeAreaInset(edge: .bottom) {
             PrimaryActionBar(
                 title: "Continue to Payment",

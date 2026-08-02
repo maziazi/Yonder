@@ -12,6 +12,7 @@ import SwiftUI
 struct VerificationBlockedView: View {
     let report: VerificationReport
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
 
     private var listing: Listing { report.listing }
 
@@ -56,18 +57,6 @@ struct VerificationBlockedView: View {
             }
             .listRowBackground(Brand.surface)
 
-            Section("Stopped at step") {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(report.failedStep?.title ?? "Verification")
-                        .font(.subheadline.weight(.semibold))
-                    Text(report.failedStep?.evidence ?? "The check did not pass.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 6)
-            }
-            .listRowBackground(Brand.surface)
-
             Section {
                 ForEach(report.steps) { step in
                     StepRow(
@@ -108,7 +97,11 @@ struct VerificationBlockedView: View {
         .energeticSurface(accent: Brand.guardrail)
         .navigationTitle("Verification Result")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close") { dismiss() }
+            }
+        }
         .safeAreaInset(edge: .bottom) {
             PrimaryActionBar(
                 title: "Back to Watchlist",

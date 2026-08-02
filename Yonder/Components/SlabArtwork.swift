@@ -179,7 +179,7 @@ struct SlabArtwork: View {
 
             VStack {
                 Spacer()
-                Text("Photo unavailable — check your connection")
+                Text("Photo unavailable")
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.5))
                     .padding(.bottom, 10)
