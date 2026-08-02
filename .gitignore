@@ -1,6 +1,7 @@
 
 # Xcode
 build/
+build_sim/
 DerivedData/
 *.pbxuser
 !default.pbxuser
