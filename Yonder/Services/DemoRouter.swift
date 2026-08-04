@@ -43,14 +43,36 @@ extension AppModel {
         // Dashboard root — no push, no sheet — so the "currently monitoring"
         // disclosure and "watchlist history" rows can both be inspected at
         // once. Not part of the real pitch-rehearsal shortcut set above.
+        // Screenshot-only, same spirit as "dashboard" above: seeds both
+        // scenarios' reports so the audit log has more than one row, then
+        // lands on the History tab. Not part of the real pitch-rehearsal set.
+        if frame == "history" {
+            for index in watchlists.indices {
+                let watchlist = watchlists[index]
+                let listing = await agent.buildListing(for: watchlist)
+                if let art = listing.art { artByWatchlist[watchlist.id] = art }
+                let report = await agent.instantReport(for: listing)
+                reportsByWatchlist[watchlist.id] = report
+                watchlists[index].status = report.passed ? .awaitingReview : .blocked
+            }
+            selectedTab = .history
+            return
+        }
+
         if frame == "dashboard" {
             // Seed data only has 2 watchlists (one per scenario) — add a
-            // third, report-less one here so the "currently monitoring"
-            // disclosure has something to show alongside both history
-            // outcomes, without permanently changing the real seed data.
-            watchlists.append(Watchlist(cardName: "Pikachu Illustrator", minimumGrade: .nine, maximumPrice: 500))
+            // third, report-less, non-Base-Set, multi-word-name one here
+            // (regression check for the art-lookup fix: forced "Base" hint
+            // + first-word-only extraction used to fail exactly this shape
+            // of name) so "currently monitoring" has something to show
+            // alongside both history outcomes, without touching real seed data.
+            let testWatchlist = Watchlist(cardName: "Mega Darkrai ex Pitch Black", minimumGrade: .nine, maximumPrice: 500)
+            watchlists.append(testWatchlist)
+            if let art = await agent.buildListing(for: testWatchlist).art {
+                artByWatchlist[testWatchlist.id] = art
+            }
 
-            for index in watchlists.indices where watchlists[index].cardName != "Pikachu Illustrator" {
+            for index in watchlists.indices where watchlists[index].id != testWatchlist.id {
                 let watchlist = watchlists[index]
                 let listing = await agent.buildListing(for: watchlist)
                 if let art = listing.art { artByWatchlist[watchlist.id] = art }
@@ -80,11 +102,11 @@ extension AppModel {
             verificationSteps[0].state = .passed
             verificationSteps[0].evidence = "Read: #\(listing.certificateNumber)"
             verificationSteps[1].state = .running
-            path = [.verifying(listing)]
+            verifyingListing = listing
 
         case "pass", "blocked":
             reportsByWatchlist[listing.watchlistID] = report
-            presentedVerificationResult = report
+            verifyingListing = listing
 
         case "mandate":
             path = [.mandate(report)]

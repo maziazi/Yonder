@@ -155,6 +155,9 @@ struct VerificationHistoryRow: View {
     let watchlist: Watchlist
     let report: VerificationReport?
     var art: PokemonCardArt?
+    /// Whether there's a finished report to open — controls the trailing
+    /// chevron. A still-monitoring card has nothing to tap into yet.
+    var isTappable: Bool = true
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -170,6 +173,10 @@ struct VerificationHistoryRow: View {
                     Text("PSA \(report.listing.grade) · cert #\(report.listing.certificateNumber)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } else {
+                    Text("\(watchlist.minimumGrade.label)+ · max \(watchlist.maximumPrice.usd)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 outcomeChip
@@ -177,9 +184,11 @@ struct VerificationHistoryRow: View {
 
             Spacer(minLength: 0)
 
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
+            if isTappable {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
         }
         .padding(.vertical, 6)
         .frame(minHeight: 56)
@@ -204,32 +213,50 @@ struct VerificationHistoryRow: View {
                     .strokeBorder(passed ? Brand.sealSolid.opacity(0.5) : Brand.guardrail.opacity(0.5), lineWidth: 1)
             }
         } else {
+            // Always the card photo, never a status icon standing in for
+            // it — pass/fail already has its own dedicated line below
+            // (`outcomeChip`); this spot is strictly "no photo yet."
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Brand.surface)
                 .frame(width: 44, height: 60)
                 .overlay {
-                    Image(systemName: passed ? "checkmark.seal.fill" : "hand.raised.fill")
-                        .foregroundStyle(passed ? Brand.seal : Brand.guardrail)
+                    Image(systemName: "photo")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.tertiary)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(passed ? Brand.sealSolid.opacity(0.5) : Brand.guardrail.opacity(0.5), lineWidth: 1)
                 }
         }
     }
 
     private var passed: Bool { report?.passed ?? (watchlist.status != .blocked) }
 
+    @ViewBuilder
     private var outcomeChip: some View {
         Group {
             switch watchlist.status {
+            case .monitoring:
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Label(
+                        "Monitoring — checked \(watchlist.lastCheckedAt.elapsedLabel(since: context.date))",
+                        systemImage: "dot.radiowaves.left.and.right"
+                    )
+                    .foregroundStyle(.secondary)
+                }
+            case .listingFound, .verifying:
+                Label(watchlist.status.label, systemImage: "dot.radiowaves.left.and.right")
+                    .foregroundStyle(Brand.seal)
             case .awaitingReview:
-                Label("Passed — awaiting your approval", systemImage: "checkmark.seal.fill")
+                Label("Passed — awaiting your approval", systemImage: "seal.fill")
                     .foregroundStyle(Brand.seal)
             case .completed:
-                Label("Transaction completed", systemImage: "checkmark.seal.fill")
+                Label("Transaction completed", systemImage: "seal.fill")
                     .foregroundStyle(Brand.seal)
             case .blocked:
                 Label("Blocked — no payment made", systemImage: "hand.raised.fill")
                     .foregroundStyle(Brand.guardrail)
-            default:
-                EmptyView()
             }
         }
         .font(.caption2.weight(.medium))

@@ -16,9 +16,8 @@ enum AppTab: Hashable {
 }
 
 enum Route: Hashable {
-    case verifying(Listing)          // Frame 4
-    // Frame 5a/5b (verification result) is a modal now, not a stack route —
-    // see `AppModel.presentedVerificationResult`.
+    // Frame 4 (verifying) and Frame 5a/5b (result) are one merged modal now,
+    // not stack routes — see `AppModel.verifyingListing`.
     case mandate(VerificationReport)  // Frame 6
     case processing(VerificationReport) // Frame 8
     case receipt(TransactionReceipt)  // Frame 9
@@ -45,10 +44,12 @@ final class AppModel {
 
     var path: [Route] = []
     var banner: ListingBannerPayload?
-    /// Verification result (Frame 5a/5b) shown as a modal, not a stack push —
-    /// it's a single self-contained decision point, not a deeper place in
-    /// the app to navigate into.
-    var presentedVerificationResult: VerificationReport?
+    /// Drives one merged modal for both verifying (Frame 4) and its result
+    /// (Frame 5a/5b) — a single self-contained decision point, not a deeper
+    /// place in the app to navigate into. The modal itself checks
+    /// `reportsByWatchlist[listing.watchlistID]` to decide whether to show
+    /// live progress or the finished result.
+    var verifyingListing: Listing?
     var isPresentingAddWatchlist = false
     var prefillFromMarketplace: MarketplaceListing?
     var isPresentingApproval = false
@@ -206,8 +207,7 @@ final class AppModel {
 
     func openVerification(for listing: Listing) {
         banner = nil
-        guard !path.contains(.verifying(listing)) else { return }
-        path.append(.verifying(listing))
+        verifyingListing = listing
     }
 
     private func verify(_ listing: Listing) async {
@@ -249,18 +249,14 @@ final class AppModel {
         }
 
         reportsByWatchlist[listing.watchlistID] = report
-
-        // Only auto-advance if the user is actually watching the progress.
-        // Otherwise the result waits on the dashboard — a notification
-        // informs, it doesn't take over the screen.
-        if path.last == .verifying(listing) {
-            path.removeLast()
-            presentedVerificationResult = report
-        } else {
-            banner = nil
-            if report.passed {
-                setStatus(.awaitingReview, forWatchlist: listing.watchlistID)
-            }
+        banner = nil
+        // Always set — whether or not the merged modal happens to be open
+        // right now, the dashboard row's status needs to reflect "done."
+        // The modal itself (if open) picks this up automatically, since it
+        // switches from progress to result the moment a report exists for
+        // this listing — no explicit hand-off needed.
+        if report.passed {
+            setStatus(.awaitingReview, forWatchlist: listing.watchlistID)
         }
     }
 
@@ -268,23 +264,23 @@ final class AppModel {
     func openResult(for watchlist: Watchlist) {
         guard let report = reportsByWatchlist[watchlist.id] else { return }
         Haptics.selection()
-        presentedVerificationResult = report
+        verifyingListing = report.listing
     }
 
     // MARK: - Frame 5b: guardrail blocks
 
     func returnToWatchlist() {
-        presentedVerificationResult = nil
+        verifyingListing = nil
         path.removeAll()
     }
 
     // MARK: - Frame 6 -> 7: mandate & approval
 
-    /// Dismisses the result modal and pushes Mandate onto the main stack —
+    /// Dismisses the merged modal and pushes Mandate onto the main stack —
     /// the push is already queued by the time the sheet's dismiss animation
     /// finishes, so it appears right behind it with no visible gap.
     func openMandate(for report: VerificationReport) {
-        presentedVerificationResult = nil
+        verifyingListing = nil
         path.append(.mandate(report))
     }
 
@@ -414,17 +410,29 @@ final class AppModel {
         maximumPrice: Int,
         scenario: DemoScenario
     ) {
-        watchlists.insert(
-            Watchlist(
-                cardName: cardName,
-                minimumGrade: grade,
-                maximumPrice: maximumPrice,
-                scenario: scenario
-            ),
-            at: 0
+        let watchlist = Watchlist(
+            cardName: cardName,
+            minimumGrade: grade,
+            maximumPrice: maximumPrice,
+            scenario: scenario
         )
+        watchlists.insert(watchlist, at: 0)
         Haptics.success()
         persist()
+
+        // The scenario picker on this form only means anything if it
+        // actually drives discovery — previously it didn't, so every new
+        // watchlist just sat in "Monitoring" forever with nothing to ever
+        // move it forward. Discovery targets this specific watchlist by id,
+        // not "whichever is first" (that's the bug startPolling's comment
+        // already flags and deliberately avoids), so this can't hijack any
+        // other card's flow. Delay matches the polling heartbeat, so it
+        // reads as "the agent found something," not an instant fake result.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, self.watchlists.contains(where: { $0.id == watchlist.id }) else { return }
+            await self.discoverListing(for: watchlist)
+        }
     }
 
     func deleteWatchlist(_ watchlist: Watchlist) {

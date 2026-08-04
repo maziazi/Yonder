@@ -41,13 +41,9 @@ struct DashboardView: View {
                     // of bottom chrome would fight for thumb space.
                     .toolbar(.hidden, for: .tabBar)
             }
-            .sheet(item: $model.presentedVerificationResult) { report in
+            .sheet(item: $model.verifyingListing) { listing in
                 NavigationStack {
-                    if report.passed {
-                        VerificationPassView(report: report)
-                    } else {
-                        VerificationBlockedView(report: report)
-                    }
+                    VerificationModalContent(listing: listing)
                 }
             }
         }
@@ -105,9 +101,9 @@ struct DashboardView: View {
                         historyRow(for: watchlist)
                     }
                 } header: {
-                    Text("Watchlist history")
+                    Text("Card status")
                 } footer: {
-                    Text("Every card that finished verification — passed, blocked, or awaiting your approval.")
+                    Text("Every card you're tracking, from first scan to final result.")
                 }
                 .listRowBackground(Brand.surface)
             }
@@ -123,18 +119,29 @@ struct DashboardView: View {
     /// History rows always have a report by construction (see `history`) — the
     /// verification outcome (pass/blocked, grade, art) is shown directly
     /// rather than hidden behind a tap, since that's the whole point of a
-    /// history log.
+    /// history log. Still-monitoring cards (no report yet) show up here too
+    /// now — same live status as "Currently monitoring", just permanently
+    /// visible instead of collapsed — but aren't tappable, since there's no
+    /// verification result to open yet.
+    @ViewBuilder
     private func historyRow(for watchlist: Watchlist) -> some View {
-        Button {
-            model.openResult(for: watchlist)
-        } label: {
-            VerificationHistoryRow(
-                watchlist: watchlist,
-                report: model.reportsByWatchlist[watchlist.id],
-                art: model.artByWatchlist[watchlist.id]
-            )
+        let hasReport = model.reportsByWatchlist[watchlist.id] != nil
+        let row = VerificationHistoryRow(
+            watchlist: watchlist,
+            report: model.reportsByWatchlist[watchlist.id],
+            art: model.artByWatchlist[watchlist.id],
+            isTappable: hasReport
+        )
+        if hasReport {
+            Button {
+                model.openResult(for: watchlist)
+            } label: {
+                row
+            }
+            .buttonStyle(.plain)
+        } else {
+            row
         }
-        .buttonStyle(.plain)
     }
 
     /// No report yet — still queued, listing search in progress, or the
@@ -144,12 +151,12 @@ struct DashboardView: View {
         model.watchlists.filter { model.reportsByWatchlist[$0.id] == nil }
     }
 
-    /// Has a report — verification finished, whether that's a pass still
-    /// awaiting the user's payment approval, a completed transaction, or a
-    /// guardrail block. All three read as "history" here: there's an actual
-    /// outcome to look at, not just a status label.
+    /// Every watchlist item, newly-added or long-finished — "Card status" is
+    /// the permanent, always-visible counterpart to the collapsed "Currently
+    /// monitoring" summary above: the same in-progress cards show here too
+    /// (live status, not tappable), not just ones with a finished report.
     private var history: [Watchlist] {
-        model.watchlists.filter { model.reportsByWatchlist[$0.id] != nil }
+        model.watchlists
     }
 
     // MARK: - Empty state
@@ -192,9 +199,6 @@ struct DashboardView: View {
     @ViewBuilder
     private func destination(for route: Route) -> some View {
         switch route {
-        case .verifying(let listing):
-            VerificationProgressView(listing: listing)
-
         case .mandate(let report):
             MandateSummaryView(report: report)
 
